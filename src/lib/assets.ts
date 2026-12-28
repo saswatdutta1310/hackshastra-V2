@@ -36,6 +36,7 @@ export function getImageUrl(path: string | undefined | null): string {
 export interface ImageOptimizeOptions {
   width?: number;
   quality?: number;
+  blur?: number;
 }
 
 /**
@@ -44,7 +45,7 @@ export interface ImageOptimizeOptions {
  */
 export function getOptimizedImageUrl(
   path: string | undefined | null,
-  { width = 800, quality = 80 }: ImageOptimizeOptions = {}
+  { width = 800, quality = 80, blur }: ImageOptimizeOptions = {}
 ): string {
   const resolved = getImageUrl(path);
   if (!resolved || !resolved.startsWith('http')) {
@@ -62,7 +63,8 @@ export function getOptimizedImageUrl(
     const idx = resolved.indexOf(marker);
     const after = resolved.slice(idx + marker.length);
     if (!after.startsWith('f_auto') && !after.startsWith('w_')) {
-      return `${resolved.slice(0, idx + marker.length)}f_auto,q_${quality},w_${width},c_limit/${after}`;
+      const blurTransform = blur ? `,e_blur:${Math.round(blur * 80)}` : '';
+      return `${resolved.slice(0, idx + marker.length)}f_auto,q_${quality},w_${width},c_limit${blurTransform}/${after}`;
     }
     return resolved;
   }
@@ -75,6 +77,9 @@ export function getOptimizedImageUrl(
     output: 'webp',
     we: '1',
   });
+  if (blur) {
+    params.set('blur', String(blur));
+  }
   return `https://wsrv.nl/?${params.toString()}`;
 }
 
