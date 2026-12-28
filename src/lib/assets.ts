@@ -33,3 +33,48 @@ export function getImageUrl(path: string | undefined | null): string {
   return path;
 }
 
+export interface ImageOptimizeOptions {
+  width?: number;
+  quality?: number;
+}
+
+/**
+ * Returns a resized, WebP-optimized CDN URL for fast gallery/card rendering.
+ * Falls back to the raw URL for SVGs, local relative paths, or non-HTTP assets.
+ */
+export function getOptimizedImageUrl(
+  path: string | undefined | null,
+  { width = 800, quality = 80 }: ImageOptimizeOptions = {}
+): string {
+  const resolved = getImageUrl(path);
+  if (!resolved || !resolved.startsWith('http')) {
+    return resolved;
+  }
+
+  const cleanUrl = resolved.split('?')[0].toLowerCase();
+  if (cleanUrl.endsWith('.svg') || cleanUrl.endsWith('.mp4') || cleanUrl.endsWith('.webm')) {
+    return resolved;
+  }
+
+  // Use native Cloudinary transforms when already hosted on Cloudinary
+  if (resolved.includes('res.cloudinary.com/') && resolved.includes('/image/upload/')) {
+    const marker = '/image/upload/';
+    const idx = resolved.indexOf(marker);
+    const after = resolved.slice(idx + marker.length);
+    if (!after.startsWith('f_auto') && !after.startsWith('w_')) {
+      return `${resolved.slice(0, idx + marker.length)}f_auto,q_${quality},w_${width},c_limit/${after}`;
+    }
+    return resolved;
+  }
+
+  // Route R2 / Google Drive / external raster images through wsrv.nl WebP edge cache
+  const params = new URLSearchParams({
+    url: resolved,
+    w: String(width),
+    q: String(quality),
+    output: 'webp',
+    we: '1',
+  });
+  return `https://wsrv.nl/?${params.toString()}`;
+}
+

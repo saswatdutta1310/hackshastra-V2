@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { motion, useMotionValue, useSpring, useTransform } from 'motion/react';
 import { Linkedin, Github, Instagram } from 'lucide-react';
-import { getImageUrl } from '@/lib/assets';
+import { getImageUrl, getOptimizedImageUrl } from '@/lib/assets';
 import { Badge } from '@/components/ui/Badge';
 
 export interface TeamCardProps {
@@ -51,7 +51,25 @@ export const TeamCard: React.FC<TeamCardProps> = React.memo(({
     y.set(0);
   };
 
-  const resolvedImage = getImageUrl(image);
+  const optimizedImage = React.useMemo(
+    () => getOptimizedImageUrl(image, { width: 500, quality: 80 }),
+    [image]
+  );
+  const fallbackImage = React.useMemo(() => getImageUrl(image), [image]);
+  const [imgSrc, setImgSrc] = React.useState(optimizedImage);
+  const [loaded, setLoaded] = React.useState(false);
+  const imgRef = React.useRef<HTMLImageElement>(null);
+
+  React.useEffect(() => {
+    setImgSrc(optimizedImage);
+    setLoaded(false);
+  }, [optimizedImage]);
+
+  React.useEffect(() => {
+    if (imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, [imgSrc]);
 
   return (
     <motion.div
@@ -67,13 +85,30 @@ export const TeamCard: React.FC<TeamCardProps> = React.memo(({
     >
       <div>
         <div className="relative aspect-square w-full overflow-hidden rounded-[2px] bg-[#FCF6D9] border border-[#85b5cd] mb-4">
+          {!loaded && (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 animate-pulse bg-gradient-to-br from-[#9CC6DB]/40 via-[#FCF6D9]/70 to-[#9CC6DB]/40"
+            />
+          )}
           <img
-            src={resolvedImage}
+            ref={imgRef}
+            src={imgSrc}
             alt={name}
             loading="lazy"
-            className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105 team-member-img"
-            onError={(e) => {
-              (e.target as HTMLImageElement).src = '/logo.svg';
+            decoding="async"
+            onLoad={() => setLoaded(true)}
+            className={`h-full w-full object-cover object-center transition-[opacity,transform] duration-300 ease-out group-hover:scale-105 team-member-img ${
+              loaded ? 'opacity-100' : 'opacity-0'
+            }`}
+            onError={() => {
+              if (imgSrc !== fallbackImage) {
+                setImgSrc(fallbackImage);
+              } else if (imgSrc !== '/logo.svg') {
+                setImgSrc('/logo.svg');
+              } else {
+                setLoaded(true);
+              }
             }}
           />
           <div className="absolute inset-0 bg-[#0F172A]/30 backdrop-blur-[1px] opacity-0 group-hover:opacity-100 transition-opacity" />

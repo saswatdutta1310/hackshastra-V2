@@ -2,22 +2,46 @@ import * as React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { siteData } from '@/data/siteData';
 import { FadeUp } from '@/components/ui/MotionWrapper';
-import { getImageUrl } from '@/lib/assets';
+import { getImageUrl, getOptimizedImageUrl } from '@/lib/assets';
 import { X, ZoomIn } from 'lucide-react';
 
 interface GalleryCardProps {
   id: string;
   src: string;
+  fallbackSrc: string;
+  lightboxSrc: string;
   index: number;
-  onSelect: (src: string) => void;
+  onSelect: (src: string, fallbackSrc: string) => void;
 }
 
-const GalleryCard: React.FC<GalleryCardProps> = ({ id, src, index, onSelect }) => {
+const GalleryCard: React.FC<GalleryCardProps> = ({
+  id,
+  src,
+  fallbackSrc,
+  lightboxSrc,
+  index,
+  onSelect,
+}) => {
   const containerRef = React.useRef<HTMLDivElement>(null);
-  const [inView, setInView] = React.useState(false);
+  const imgRef = React.useRef<HTMLImageElement>(null);
+  const isPriority = index < 8;
+  const [inView, setInView] = React.useState(isPriority);
   const [loaded, setLoaded] = React.useState(false);
+  const [currentSrc, setCurrentSrc] = React.useState(src);
 
   React.useEffect(() => {
+    setCurrentSrc(src);
+    setLoaded(false);
+  }, [src]);
+
+  React.useEffect(() => {
+    if (inView && imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, [inView, currentSrc]);
+
+  React.useEffect(() => {
+    if (inView) return;
     const el = containerRef.current;
     if (!el) return;
 
@@ -33,18 +57,18 @@ const GalleryCard: React.FC<GalleryCardProps> = ({ id, src, index, onSelect }) =
           observer.disconnect();
         }
       },
-      { rootMargin: '250px 0px' }
+      { rootMargin: '500px 0px' }
     );
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [inView]);
 
   return (
-    <FadeUp delay={(index % 4) * 0.06} duration={0.45}>
+    <FadeUp delay={(index % 4) * 0.04} duration={0.35}>
       <div
         ref={containerRef}
-        onClick={() => onSelect(src)}
+        onClick={() => onSelect(lightboxSrc, fallbackSrc)}
         className="group relative aspect-square cursor-pointer overflow-hidden rounded-[2px] border border-[#85b5cd] bg-[#9CC6DB]/35 hover:border-[#CF4B00] hover:shadow-md transition-all duration-300"
       >
         {!loaded && (
@@ -55,20 +79,24 @@ const GalleryCard: React.FC<GalleryCardProps> = ({ id, src, index, onSelect }) =
         )}
         {inView && (
           <img
-            src={src}
+            ref={imgRef}
+            src={currentSrc}
             alt={`HackShastra gallery moment ${id}`}
-            loading="lazy"
+            loading={index < 4 ? 'eager' : 'lazy'}
             decoding="async"
+            fetchPriority={index < 4 ? 'high' : 'auto'}
             onLoad={() => setLoaded(true)}
-            onError={(e) => {
-              const img = e.target as HTMLImageElement;
-              if (img.src !== `${window.location.origin}/logo.svg`) {
-                img.src = '/logo.svg';
+            onError={() => {
+              if (currentSrc !== fallbackSrc) {
+                setCurrentSrc(fallbackSrc);
+              } else if (currentSrc !== '/logo.svg') {
+                setCurrentSrc('/logo.svg');
+              } else {
+                setLoaded(true);
               }
-              setLoaded(true);
             }}
-            className={`h-full w-full object-cover transition-[opacity,transform] duration-500 ease-out group-hover:scale-105 ${
-              loaded ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.03]'
+            className={`h-full w-full object-cover transition-[opacity,transform] duration-300 ease-out group-hover:scale-105 ${
+              loaded ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.02]'
             }`}
           />
         )}
@@ -86,7 +114,10 @@ const GalleryCard: React.FC<GalleryCardProps> = ({ id, src, index, onSelect }) =
 };
 
 export const GalleryPage: React.FC = () => {
-  const [activeImage, setActiveImage] = React.useState<string | null>(null);
+  const [activeImage, setActiveImage] = React.useState<{
+    src: string;
+    fallbackSrc: string;
+  } | null>(null);
 
   React.useEffect(() => {
     if (!activeImage) return;
@@ -119,9 +150,11 @@ export const GalleryPage: React.FC = () => {
             <GalleryCard
               key={item.id}
               id={item.id}
-              src={getImageUrl(item.img)}
+              src={getOptimizedImageUrl(item.img, { width: 700, quality: 78 })}
+              fallbackSrc={getImageUrl(item.img)}
+              lightboxSrc={getOptimizedImageUrl(item.img, { width: 1600, quality: 85 })}
               index={idx}
-              onSelect={setActiveImage}
+              onSelect={(src, fallbackSrc) => setActiveImage({ src, fallbackSrc })}
             />
           ))}
         </div>
@@ -150,7 +183,12 @@ export const GalleryPage: React.FC = () => {
               exit={{ opacity: 0, scale: 0.96 }}
               transition={{ duration: 0.22, ease: [0.215, 0.61, 0.355, 1] }}
               onClick={(e) => e.stopPropagation()}
-              src={activeImage}
+              src={activeImage.src}
+              onError={() => {
+                if (activeImage.src !== activeImage.fallbackSrc) {
+                  setActiveImage({ ...activeImage, src: activeImage.fallbackSrc });
+                }
+              }}
               alt="Enlarged gallery preview"
               className="max-h-[85vh] max-w-[90vw] object-contain rounded-[2px] border border-white/20"
             />
